@@ -1,34 +1,34 @@
 # 片拉拉 · Pianlala
 
-## 当前版本 0.9.4（2026-10-16）
+## 当前版本 0.9.10（2026-11-11）
 
 源码已采用 [MIT](LICENSE)，第三方组件保持原有许可，见 [第三方声明](THIRD_PARTY_NOTICES.md)。开发者：B站 Fadeyin。
 
 ## 下载最新版
 
-| 平台 | 0.9.4 安装包 |
+| 平台 | 0.9.10 安装包 |
 | --- | --- |
-| Mac · Apple Silicon（M1 及更新芯片，macOS 12+） | [下载 DMG](https://github.com/Fade-Yin/fadeyin-shot-diary/releases/download/v0.9.4/Pianlala-macOS-arm64-0.9.4.dmg) · [下载 ZIP](https://github.com/Fade-Yin/fadeyin-shot-diary/releases/download/v0.9.4/Pianlala-macOS-arm64-0.9.4.zip) |
-| Mac · Intel（x64，macOS 12+）· **未测试** | [下载 DMG](https://github.com/Fade-Yin/fadeyin-shot-diary/releases/download/v0.9.4/Pianlala-macOS-x64-0.9.4.dmg) · [下载 ZIP](https://github.com/Fade-Yin/fadeyin-shot-diary/releases/download/v0.9.4/Pianlala-macOS-x64-0.9.4.zip) |
-| Windows · x64 | [下载便携版 EXE](https://github.com/Fade-Yin/fadeyin-shot-diary/releases/download/v0.9.4/Pianlala-Windows-Portable-0.9.4.exe) |
+| Mac · Apple Silicon（M1 及更新芯片，macOS 12+） | [下载 DMG](https://github.com/Fade-Yin/fadeyin-shot-diary/releases/download/v0.9.10/Pianlala-macOS-arm64-0.9.10.dmg) · [下载 ZIP](https://github.com/Fade-Yin/fadeyin-shot-diary/releases/download/v0.9.10/Pianlala-macOS-arm64-0.9.10.zip) |
+| Mac · Intel（x64，macOS 12+）· **未测试** | [下载 DMG](https://github.com/Fade-Yin/fadeyin-shot-diary/releases/download/v0.9.10/Pianlala-macOS-x64-0.9.10.dmg) · [下载 ZIP](https://github.com/Fade-Yin/fadeyin-shot-diary/releases/download/v0.9.10/Pianlala-macOS-x64-0.9.10.zip) |
+| Windows · x64 | [下载便携版 EXE](https://github.com/Fade-Yin/fadeyin-shot-diary/releases/download/v0.9.10/Pianlala-Windows-Portable-0.9.10.exe) |
 
 [最新发布页与校验文件](https://github.com/Fade-Yin/fadeyin-shot-diary/releases/latest)
 
-Mac 发布流程强制验证 Developer ID 签名、Apple 公证、公证票据（staple）及 Gatekeeper；只有通过检查才公开发布，见 [0.9.4 构建与验证记录](https://github.com/Fade-Yin/fadeyin-shot-diary/actions/workflows/mac-arm64-094.yml)。完整 Mac 真机界面交互验收尚未完成。Apple Silicon 安装包为 arm64；Intel 安装包为 x64，未完成 Intel 真机测试。
+Mac 发布流程强制验证 Developer ID 签名、Apple 公证、公证票据（staple）及 Gatekeeper；只有通过检查才公开发布，见 [0.9.10 构建与验证记录](https://github.com/Fade-Yin/fadeyin-shot-diary/actions/workflows/mac-0910.yml)。完整 Mac 真机界面交互验收尚未完成。Apple Silicon 安装包为 arm64；Intel 安装包为 x64，未完成 Intel 真机测试。
 
-0.9.4 取消分析和拉片模式的分页，全部镜头连续滚动显示；两个模式均支持拖动播放器时间轴后自动定位并高亮镜头，保留序列筛选且不触发播放。
+0.9.10 新增 SRT/WebVTT 字幕导入、拖放与样式设置；修复弱动作峰遮挡真实硬切、时间戳精度、悬停串帧和停播时主播放器闪入下一镜头的问题。修正旧项目的自动切点需手动点一次「重新分析」；已有项目不会在升级时自动改写切点。
 
 ## 简介
 
 ### Mac Intel 版说明
 
-**Intel（x64）版未测试：未经 Intel Mac 真机界面及完整操作流程测试。** 安装包通过 Intel 构建机的自动回归、架构与媒体工具检查，以及签名、公证、Gatekeeper 验证后，追加至 [0.9.4 发布页](https://github.com/Fade-Yin/fadeyin-shot-diary/releases/tag/v0.9.4)。自动检查不等同于完整真机验收。Intel Mac 请选择 x64；M 系列芯片请选择 arm64。
+**Intel（x64）版未测试：未经 Intel Mac 真机界面及完整操作流程测试。** 安装包通过 Intel 构建机的自动回归、架构与媒体工具检查，以及签名、公证、Gatekeeper 验证后，发布于 [0.9.10 发布页](https://github.com/Fade-Yin/fadeyin-shot-diary/releases/tag/v0.9.10)。自动检查不等同于完整真机验收。Intel Mac 请选择 x64；M 系列芯片请选择 arm64。
 
 新版包含系统跟随的浅深色 UI、镜头悬停播放与离开暂停、时间线当前镜头拉片面板、项目独立的自定义字段，以及静帧、镜头 MP4、CSV、拉片日记导出。Mac 版补充原生菜单栏、标准 Command 快捷键与窗口外观联动。
 
 Node.js 22：在 `desktop` 下运行 `npm ci`、`npm start`。
 Windows 打包运行 `npm run build:win`；Apple Silicon Mac 运行 `npm run build:mac:arm64`。
-Actions 的 Build signed Mac ARM64 0.9.4 工作流提供 macOS 原生构建、回归测试、签名与公证检查。
+Actions 的 Build and verify Mac ARM64 and Intel 0.9.10 工作流提供 macOS 原生构建、回归测试、签名与公证检查。
 
 面向电影学习与逐镜分析的本地拉片工具。导入视频，检测镜头切点，浏览中间帧，按场次整理并填写拉片笔记。
 
@@ -42,6 +42,7 @@ Actions 的 Build signed Mac ARM64 0.9.4 工作流提供 macOS 原生构建、�
 - 填写景别、角度、运镜、光色、画面内容、声音和备注；支持常用下拉项与自定义输入。
 - 拖动分析列表表头调整顺序，拖动列边缘调整宽度。
 - 左侧项目库保存镜头、分场与笔记，方便继续拉片。
+- 播放器的「CC」可导入 SRT 或 WebVTT 字幕，也可以直接把字幕文件拖入视频预览区。导入后可在「字幕样式」调整字体、字号、颜色、背景、透明度和位置。字幕及样式随项目在本地保存，仅用于预览，不会写入原视频或导出文件。
 - 全片通览：亮度、指纹、剪辑密度及音频电平。
 - 导出包含视频和笔记的单文件拉片日记，或导出飞书兼容 CSV。
 

@@ -131,7 +131,7 @@ async function probeVideo(videoPath) {
 function localMaxima(frames, sensitivity, minGap, duration, fps = 25) {
   const hard = 0.42 - ((Math.max(15, Math.min(65, sensitivity)) - 15) / 50) * 0.30;
   const soft = Math.max(0.045, hard * 0.32);
-  const candidates = [];
+  const candidates = new Map();
   for (let i = 1; i < frames.length; i += 1) {
     const current = frames[i];
     const neighbors = frames.slice(Math.max(0, i - 2), Math.min(frames.length, i + 3)).filter(item => item !== current).map(item => item.score);
@@ -140,18 +140,27 @@ function localMaxima(frames, sensitivity, minGap, duration, fps = 25) {
     const median = history.length ? history[Math.floor(history.length / 2)] : 0;
     const adaptive = Math.max(soft, median * 5 + 0.012);
     // A hard cut is valid even beside a stronger cut (including one-frame shots).
-    if (current.score >= hard || current.frameDifference >= hard || (localPeak && current.score >= adaptive)) {
+    const strong = current.score >= hard || current.frameDifference >= hard;
+    if (strong || (localPeak && current.score >= adaptive)) {
       // scene_score subtracts the preceding frame difference. A larger change
       // on the next frame can therefore receive a much smaller scene_score.
       // Resolve this adjacent transition before applying minimum shot length.
       const next=frames[i+1];
       const sharperNext=minGap>1.01/fps&&next&&next.time-current.time<=1.5/fps&&Number.isFinite(current.frameDifference)&&Number.isFinite(next.frameDifference)&&next.frameDifference>current.frameDifference*1.05;
-      candidates.push(sharperNext?next.time:current.time);
+      const time=sharperNext?next.time:current.time;
+      candidates.set(time,strong||candidates.get(time)||false);
     }
   }
   const cuts = [0];
-  for (const time of [...new Set(candidates)].sort((a,b)=>a-b)) {
-    if (time >= 1 / fps - 1e-7 && time <= duration - minGap + 1e-7 && time - cuts[cuts.length - 1] >= minGap - 1e-7) cuts.push(time);
+  const tolerance=1e-6; // PTS values are rounded to microseconds in metadata output.
+  const ordered=[...candidates].sort(([a,strongA],[b,strongB])=>Number(strongB)-Number(strongA)||a-b);
+  // Reserve the minimum-gap windows for hard cuts before allowing weak peaks.
+  // Otherwise a small motion spike can claim the slot before a real edit arrives.
+  for (const [time] of ordered) {
+    if (time < 1/fps-tolerance||time>duration-minGap+tolerance) continue;
+    let lo=0,hi=cuts.length;
+    while(lo<hi){const mid=(lo+hi)>>>1;if(cuts[mid]<time)lo=mid+1;else hi=mid}
+    if(time-cuts[lo-1]>=minGap-tolerance&&(lo===cuts.length||cuts[lo]-time>=minGap-tolerance))cuts.splice(lo,0,time);
   }
   if (duration - cuts[cuts.length - 1] < minGap * 0.35 && cuts.length > 1) cuts.pop();
   cuts.push(duration);
@@ -188,10 +197,10 @@ async function scanScenes(videoPath, meta, sensitivity, minGap) {
     const lines = stdoutBuffer.split(/\r?\n/);
     stdoutBuffer = lines.pop() || '';
     for (const line of lines) {
-      const time = line.match(/pts_time:([\d.]+)/);
+      const time = line.match(/\bpts:\s*(-?\d+)\b/);
       if (time) {
         flushFrame();
-        current = { time: Number(time[1]), score: 0, brightness: NaN, saturation: NaN };
+        current = { time: Number(time[1])/1e6, score: 0, brightness: NaN, saturation: NaN };
       }
       const score = line.match(/lavfi\.scene_score=([\d.]+)/);
       if (score && current) current.score = Number(score[1]);
@@ -217,7 +226,7 @@ async function scanScenes(videoPath, meta, sensitivity, minGap) {
   };
   await run(mediaTool('ffmpeg'), [
     '-hide_banner', '-nostdin', '-loglevel', 'error', '-i', videoPath,
-    '-vf', "select='gte(scene,0)',signalstats,metadata=print:file=-",
+    '-vf', "settb=AVTB,select='gte(scene,0)',signalstats,metadata=print:file=-",
     '-an', '-f', 'null', '-', '-progress', 'pipe:2', '-nostats'
   ], {
     onStdout: chunk => parseMetadata(chunk.toString('utf8')),
