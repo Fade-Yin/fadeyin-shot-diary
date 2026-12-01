@@ -93,7 +93,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release view v0.9.11 --repo Fade-Yin/fadeyin-shot-diary --json assets --jq '.assets[].name' > assets.txt
-          for file in Pianlala-Windows-Portable-0.9.11.exe SHA256-windows.txt Pianlala-macOS-arm64-0.9.11.dmg Pianlala-macOS-arm64-0.9.11.zip SHA256-arm64.txt Pianlala-macOS-x64-0.9.11.dmg Pianlala-macOS-x64-0.9.11.zip SHA256-x64.txt; do
+          for file in Pianlala-macOS-arm64-0.9.11.dmg Pianlala-macOS-arm64-0.9.11.zip SHA256-arm64.txt Pianlala-macOS-x64-0.9.11.dmg Pianlala-macOS-x64-0.9.11.zip SHA256-x64.txt; do
             grep -Fx "$file" assets.txt
           done
           gh release edit v0.9.11 --draft=false --latest --repo Fade-Yin/fadeyin-shot-diary
