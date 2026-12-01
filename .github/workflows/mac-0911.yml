@@ -1,0 +1,99 @@
+name: Build and verify Mac ARM64 and Intel 0.9.11
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-15
+            bundle: mac-arm64
+            config: ""
+          - arch: x64
+            runner: macos-15-intel
+            bundle: mac
+            config: "--config mac-x64-builder.cjs"
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci
+      - name: Native FFprobe FFprobe
+        run: |
+          mkdir -p node_modules/ffprobe-static/bin/darwin/${{ matrix.arch }}
+          curl --fail --location --retry 3 https://github.com/eugeneware/ffmpeg-static/releases/download/b6.0/ffprobe-darwin-${{ matrix.arch }} -o node_modules/ffprobe-static/bin/darwin/${{ matrix.arch }}/ffprobe
+          chmod +x node_modules/ffprobe-static/bin/darwin/${{ matrix.arch }}/ffprobe
+      - name: Regression checks
+        run: |
+          npm run check
+          node scripts/test-detection-options.cjs
+          node scripts/test-continuous-094.cjs
+          node scripts/test-follow-shot-094.cjs
+          node scripts/test-cut-priority.cjs
+          node scripts/test-subtitles.cjs
+          node scripts/test-hover-093.cjs
+          node scripts/test-mac-menu-093.cjs
+          node scripts/test-screenshot-store-092.cjs
+          node scripts/test-hardening.cjs
+          node scripts/test-project-fields.cjs
+          node scripts/test-timeline-notes.cjs
+      - name: Prepare temporary Apple API key
+        env:
+          APPLE_API_KEY_DATA: ${{ secrets.APPLE_API_KEY }}
+        run: node scripts/prepare-notary-key.cjs
+      - name: Build Developer ID signed and notarized app
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: npx electron-builder ${{ matrix.config }} --mac dmg zip --${{ matrix.arch }} --publish never -c.forceCodeSigning=true
+      - name: Verify native architecture and Apple trust
+        env:
+          EXPECTED_ARCH: ${{ matrix.arch }}
+        run: |
+          node scripts/check-mac.cjs
+          codesign --verify --deep --strict --verbose=2 dist/${{ matrix.bundle }}/片拉拉.app
+          codesign -dv --verbose=2 dist/${{ matrix.bundle }}/片拉拉.app 2>&1 | grep 'Authority=Developer ID Application'
+          xcrun stapler validate dist/${{ matrix.bundle }}/片拉拉.app
+          spctl --assess --type execute --verbose=2 dist/${{ matrix.bundle }}/片拉拉.app
+          shasum -a 256 dist/*.dmg dist/*.zip > dist/SHA256-${{ matrix.arch }}.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Pianlala-macOS-${{ matrix.arch }}-0.9.11
+          path: |
+            desktop/dist/*.dmg
+            desktop/dist/*.zip
+            desktop/dist/SHA256-${{ matrix.arch }}.txt
+          retention-days: 30
+
+      - name: Attach verified installers to draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload v0.9.11 dist/*.dmg dist/*.zip dist/SHA256-${{ matrix.arch }}.txt --repo Fade-Yin/fadeyin-shot-diary
+
+  publish:
+    needs: mac
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish only after both architectures pass
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view v0.9.11 --repo Fade-Yin/fadeyin-shot-diary --json assets --jq '.assets[].name' > assets.txt
+          for file in Pianlala-Windows-Portable-0.9.11.exe SHA256-windows.txt Pianlala-macOS-arm64-0.9.11.dmg Pianlala-macOS-arm64-0.9.11.zip SHA256-arm64.txt Pianlala-macOS-x64-0.9.11.dmg Pianlala-macOS-x64-0.9.11.zip SHA256-x64.txt; do
+            grep -Fx "$file" assets.txt
+          done
+          gh release edit v0.9.11 --draft=false --latest --repo Fade-Yin/fadeyin-shot-diary

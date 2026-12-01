@@ -235,6 +235,7 @@ async function scanScenes(videoPath, meta, sensitivity, minGap) {
   parseMetadata('\n');
   flushFrame();
   return {
+    frames,
     cuts: localMaxima(frames, sensitivity, minGap, meta.duration, meta.fps),
     brightness: downsampleMetric(frames, 'brightness'),
     color: downsampleMetric(frames, 'saturation')
@@ -316,6 +317,30 @@ async function mapLimit(values, limit, worker) {
   return results;
 }
 
+// One source at a time: bounded, session-only cache. File edits invalidate it.
+let detectionCache = null;
+function sourceCache(videoPath) {
+  const stat = fs.statSync(videoPath);
+  const key = JSON.stringify([videoPath, stat.size, stat.mtimeMs, stat.ctimeMs]);
+  if (detectionCache?.key !== key) detectionCache = { key, frames: null, thumbnails: new Map(), statistics: null };
+  return detectionCache;
+}
+async function analyzeStatistics(event, options) {
+  const videoPath = videoFile(options?.path), cache = sourceCache(videoPath);
+  if (cache.statistics) return cache.statistics;
+  const meta = await probeVideo(videoPath);
+  sendProgress(5, '正在分析全片亮度…');
+  const scan = cache.frames ? { brightness: downsampleMetric(cache.frames, 'brightness') } : await scanScenes(videoPath, meta, 36, .4);
+  if (scan.frames?.length <= 500000) cache.frames = scan.frames;
+  sendProgress(69, '正在生成音频波形…');
+  const audio = await scanAudio(videoPath, meta);
+  sendProgress(78, '正在生成指纹…');
+  const color = await scanBarcode(videoPath, meta);
+  if (cancelled) throw new Error('__cancel__');
+  cache.statistics = { brightness: scan.brightness, audio, color };
+  sendProgress(100, '全片统计完成');
+  return cache.statistics;
+}
 async function analyzeVideo(event, options) {
   cancelled = false;
   const videoPath = videoFile(options?.path);
@@ -324,12 +349,13 @@ async function analyzeVideo(event, options) {
   sendProgress(2, '正在读取视频信息…');
   const meta = await probeVideo(videoPath);
   const minGap = options.minFrames == null ? Math.max(1 / meta.fps, Number(options.minShot) || 1) : Math.max(1, Math.round(Number(options.minFrames) || 1)) / meta.fps;
-  const scan = await scanScenes(videoPath, meta, Number(options.sensitivity || 36), minGap);
-  sendProgress(69, '正在分析全片音频电平…');
-  const audio = await scanAudio(videoPath, meta);
-  sendProgress(71, '正在生成全片 Movie Barcode 色带…');
-  const color = await scanBarcode(videoPath, meta);
-  const cuts = scan.cuts;
+  const cache = sourceCache(videoPath);
+  if (!cache.frames) {
+    const scan = await scanScenes(videoPath, meta, Number(options.sensitivity), minGap);
+    cache.frames = scan.frames;
+  } else sendProgress(68, '正在复用画面扫描结果…');
+  const cuts = localMaxima(cache.frames, Number(options.sensitivity), minGap, meta.duration, meta.fps);
+  if (cache.frames.length > 500000) cache.frames = null;
   const segments = cuts.slice(0, -1).map((start, index) => ({
     start,
     end: cuts[index + 1],
@@ -337,13 +363,17 @@ async function analyzeVideo(event, options) {
   }));
   let completed = 0;
   const images = await mapLimit(segments, 3, async segment => {
-    const image = await thumbnail(videoPath, segment.mid);
+    if (cancelled) throw new Error('__cancel__');
+    const key = segment.mid.toFixed(6);
+    const image = cache.thumbnails.get(key) || await thumbnail(videoPath, segment.mid);
+    cache.thumbnails.set(key, image);
+    if (cache.thumbnails.size > 256) cache.thumbnails.delete(cache.thumbnails.keys().next().value);
     completed += 1;
     sendProgress(72 + completed / segments.length * 28, `正在提取中间帧 ${completed}/${segments.length}…`);
     return image;
   });
   sendProgress(100, '分析完成');
-  return { ...meta, brightness: scan.brightness, color, audio, shots: segments.map((segment, index) => ({ ...segment, image: images[index] })) };
+  return { ...meta, shots: segments.map((segment, index) => ({ ...segment, image: images[index] })) };
 }
 
 async function splitVideo(event, options) {
@@ -458,6 +488,7 @@ handle('fadeyin:close-choice',async(_event,choice)=>{
 app.on('before-quit',()=>{quitting=true;cancelled=true;for(const child of activeProcesses)child.kill();tray?.destroy();tray=null});
 
 handle('fadeyin:analyze', analyzeVideo, true);
+handle('fadeyin:statistics', analyzeStatistics, true);
 handle('fadeyin:ai-request', async (event, options) => {
   throw new Error('功能未上线，敬请稍后');
 });
@@ -524,6 +555,7 @@ app.whenReady().then(() => {
   if (selfTestIndex >= 0) {
     const testPath = process.argv[selfTestIndex + 1];
     analyzeVideo(null, { path: testPath, sensitivity: 36, minShot: 0.4 })
+      .then(async result => ({ ...result, ...await analyzeStatistics(null, { path: testPath }) }))
       .then(result => console.log(JSON.stringify({
         duration: result.duration,
         fps: result.fps,

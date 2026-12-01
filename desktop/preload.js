@@ -19,6 +19,7 @@ contextBridge.exposeInMainWorld('fadeYinDesktop', {
   requestAI: options => ipcRenderer.invoke('fadeyin:ai-request', options),
   cancelAI: () => ipcRenderer.send('fadeyin:ai-cancel'),
   analyzeVideo: options => ipcRenderer.invoke('fadeyin:analyze', options),
+  analyzeStatistics: options => ipcRenderer.invoke('fadeyin:statistics', options),
   chooseExportFolder: () => ipcRenderer.invoke('fadeyin:choose-export-folder'),
   screenshotDirectory: () => ipcRenderer.invoke('fadeyin:screenshot-directory'),
   chooseScreenshotDirectory: () => ipcRenderer.invoke('fadeyin:choose-screenshot-directory'),
